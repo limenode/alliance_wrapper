@@ -51,8 +51,9 @@ class MatchKind(enum.IntEnum):
 
 _KIND_NAMES: Final = {kind.value: kind.name for kind in MatchKind}
 
-GeneQuery: TypeAlias = str | Iterable[str | None]
-"""One gene identifier, or any iterable of them (list, tuple, set, Series, Index, ...).
+GeneQuery: TypeAlias = str | Iterable[str | None] | pa.Array | pa.ChunkedArray
+"""One gene identifier, or a collection of them (list, tuple, set, Series, Index,
+pyarrow array, ...).
 
 Missing entries (`None`, `NaN`, `pd.NA`) are allowed and skipped.
 """
@@ -77,6 +78,8 @@ def as_queries(genes: GeneQuery) -> list[str]:
         )
     if isinstance(genes, bytes | bytearray):
         raise TypeError("gene identifiers must be str, not bytes; decode them first")
+    if isinstance(genes, pa.Array | pa.ChunkedArray):
+        genes = genes.to_pylist()
     if not isinstance(genes, Iterable):
         raise TypeError(
             f"expected a gene identifier or an iterable of them, got {type(genes).__name__}"

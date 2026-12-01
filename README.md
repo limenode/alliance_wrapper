@@ -48,7 +48,7 @@ with Annotator() as ann:
 
 ### Resolving genes
 
-`normalize` takes one identifier or any iterable of identifiers, such as a list, tuple, set, pandas `Series` or `Index`, or NumPy array. It returns one row per match. Missing values (`None`, `NaN`) are skipped, and queries with no match are kept in the output with a null `match_kind`.
+`normalize` takes one identifier or any iterable of identifiers, such as a list, tuple, set, pandas `Series` or `Index`, NumPy array, or pyarrow array. It returns one row per match. Missing values (`None`, `NaN`) are skipped, and queries with no match are kept in the output with a null `match_kind`.
 
 ```python
 df = ann.normalize(
@@ -83,6 +83,8 @@ df = ann.annotate(["TP53", "BRCA1"], "expression", taxon="human")
 ```
 
 AGR dataset columns keep their original names, and columns from an ingested table are prefixed with `<name>.`. Each source also adds a boolean `has.<source>` column that marks which rows matched that source.
+
+Passing a DataFrame that already has a source's columns, and annotating it with that source again, replaces those columns instead of adding a second copy. The rows that source added are first collapsed, so the row count doesn't multiply. Rows that become identical once those columns are removed are collapsed into one, including rows from duplicate input genes.
 
 `genes` can be anything `normalize` accepts, which `annotate` resolves first. It can also be a DataFrame returned by an earlier `normalize` or `annotate` call, which is used as-is: it must have a `GeneId` column, and `taxon`, `limit`, and `case_insensitive` are not used.
 

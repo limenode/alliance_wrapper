@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import pandas as pd
+import pyarrow as pa
 
 from geneharmony import AGRDataset, Annotator, TaxonField, resolve_taxon, taxon_mapper
 from geneharmony.normalizer import (
@@ -40,7 +41,8 @@ def main() -> None:
     assert as_queries(pd.Series(["TP53", None, "BRCA1"], dtype="str")) == ["TP53", "BRCA1"]
     assert as_queries(g for g in ("TP53", None)) == ["TP53"]
     assert as_queries(pd.DataFrame({"g": ["TP53", None]})["g"]) == ["TP53"]  # None -> NaN
-    for bad in (pd.DataFrame({"g": ["TP53"]}), 7157, ["TP53", 7157], b"TP53"):
+    assert as_queries(pa.chunked_array([["TP53"], [None, "BRCA1"]])) == ["TP53", "BRCA1"]
+    for bad in (pd.DataFrame({"g": ["TP53"]}), 7157, ["TP53", 7157], b"TP53", pa.array([1])):
         try:
             as_queries(bad)  # pyright: ignore[reportArgumentType]
         except TypeError:
@@ -74,6 +76,15 @@ def main() -> None:
             base = ann.normalize(["TP53", "BRCA1"])
             assert ann.annotate(base).equals(base)
             assert ann.annotate(("TP53", "BRCA1")).equals(base)
+
+            notes = pd.DataFrame(
+                {"symbol": ["TP53", "TP53", "BRCA1"], "note": ["a", "b", "c"], "refs": [[1], [2], [3]]}
+            )
+            ann.ingest_annotation(notes, "notes", gene_id_column="symbol")
+            once = ann.annotate(["TP53", "BRCA1"], "notes")
+            assert len(once) == 3 and once["has.notes"].all()
+            twice = ann.annotate(once, "notes")
+            assert twice.equals(once), "re-annotating must replace columns, not add rows"
 
     print("smoke test passed")
 

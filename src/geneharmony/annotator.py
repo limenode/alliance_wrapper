@@ -233,6 +233,9 @@ class Annotator:
           resolved with `normalize(genes, taxon=..., limit=..., case_insensitive=...)`; or
         - a DataFrame from an earlier `normalize` or `annotate` call, used as-is.
           It must have a `GeneId` column, and the normalization options do not apply.
+
+        A source whose columns are already in the DataFrame replaces them: the rows
+        it fanned out are collapsed first, so re-annotating doesn't multiply rows.
         """
         if isinstance(genes, pd.DataFrame):
             base = _require_gene_ids(genes)
@@ -248,9 +251,11 @@ class Annotator:
                 frame, key = self._load_agr_source(source, gene_ids)
             else:
                 frame, key = self._load_external(source)
-            frame[f'has.{source}'] = True
+            flag = f"has.{source}"
+            frame[flag] = True
+            out = _drop_replaced_columns(out, frame, flag)
             out = out.merge(frame, how="left", left_on=_GENE_ID, right_on=key)
-            out[f'has.{source}'] = out[f'has.{source}'].fillna(False)
+            out[flag] = out[flag].fillna(False)
         return out.reset_index(drop=True)
 
     def get_orthologs(
@@ -355,6 +360,20 @@ class Annotator:
             columns={c: f"{name}.{c}" for c in frame.columns if c != _GENE_ID}
         )
         return frame, _GENE_ID
+
+
+def _drop_replaced_columns(out: pd.DataFrame, frame: pd.DataFrame, flag: str) -> pd.DataFrame:
+    """Drop the columns of `out` that would be replaced if joining with 'frame'."""
+    replaced = [c for c in frame.columns if c in out.columns and c != _GENE_ID]
+    if not replaced:
+        return out
+    out = out.drop(columns=replaced)
+    if flag in replaced:
+        try:
+            out = out.drop_duplicates()
+        except TypeError:
+            out = out[~out.astype(str).duplicated()]
+    return out
 
 
 def _require_gene_ids(frame: pd.DataFrame) -> pd.DataFrame:
